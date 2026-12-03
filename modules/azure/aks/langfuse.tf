@@ -95,7 +95,7 @@ locals {
         web = {
           image = {
             repository = "us-central1-docker.pkg.dev/sligo-ai-platform/${var.client_repository_name}/sligo-langfuse-web"
-            tag        = "4.83.0"
+            tag        = "4.88.0"
           }
           service = {
             type = "ClusterIP"
