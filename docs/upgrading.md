@@ -39,6 +39,12 @@ Copy `examples/<cloud>` from that tag into your repository, then change `source`
 
 Test upgrades in a non-production environment first.
 
+## Azure Managed Redis search (module 2.9.23)
+
+Module version **2.9.23** always loads RediSearch on Azure Managed Redis. Azure cannot add it to an existing database, so the first apply recreates the database and **deletes all Redis data**, including conversation file lists and pending workflow approvals. In the plan, this is a change to `module` under `azurerm_managed_redis`, shown as an update and not as a replacement. Export the data before the apply and import it afterwards, or confirm it can be lost. An environment that sets `redis_url` is not affected, nor are AWS and GCP.
+
+Set the new `app_version` in the same apply. The access key can change with the new database. Terraform reads the new key after the database is recreated, updates the Kubernetes secrets, and then rolls out the new images, so one apply is enough. If `app_version` does not change, the pods keep the old key: restart the app, backend, MCP gateway and Temporal worker. Import data stores again so they are indexed.
+
 ## AWS Aurora and the CloudWatch add-on
 
 The module default Aurora PostgreSQL patch is **15.17**, and the Aurora instance has automatic minor version upgrades turned off. An environment still on 15.15 plans an upgrade to 15.17 in the database maintenance window. An environment already on a newer patch must set `aurora_engine_version` to that patch so Terraform does not plan a downgrade. ElastiCache stays on the Redis 7 family and does not pin a patch.

@@ -121,7 +121,7 @@ locals {
   use_external_redis = trimspace(var.redis_url) != ""
   redis_url = local.use_external_redis ? trimspace(var.redis_url) : format(
     "rediss://:%s@%s:%d",
-    azurerm_managed_redis.redis[0].default_database[0].primary_access_key,
+    data.azurerm_managed_redis.redis[0].default_database[0].primary_access_key,
     azurerm_managed_redis.redis[0].hostname,
     azurerm_managed_redis.redis[0].default_database[0].port,
   )
@@ -147,8 +147,8 @@ locals {
 
 # Azure Managed Redis
 # Private endpoint: accessible only from VNet, no public exposure.
-# RedisJSON must be set at create time (Azure cannot load modules later). Changing
-# module on an existing cache recreates the database and drops Redis data.
+# Modules must be set at create time (Azure cannot load them later). Changing module on an
+# existing cache recreates the database and drops Redis data. RediSearch requires NoEviction.
 resource "azurerm_managed_redis" "redis" {
   count               = local.use_external_redis ? 0 : 1
   name                = "${replace(var.cluster_name, "-", "")}-redis"
@@ -163,11 +163,27 @@ resource "azurerm_managed_redis" "redis" {
     access_keys_authentication_enabled = true
     client_protocol                    = "Encrypted"
     clustering_policy                  = "EnterpriseCluster"
+    eviction_policy                    = "NoEviction"
+
+    # Order matters: the provider compares modules as a list, and a mismatch recreates the database.
+    module {
+      name = "RediSearch"
+    }
 
     module {
       name = "RedisJSON"
     }
   }
+}
+
+# Recreating the database can change its access key, and the resource keeps the old key in the
+# plan. depends_on makes Terraform read the key after the change, so one apply updates the secrets.
+data "azurerm_managed_redis" "redis" {
+  count               = local.use_external_redis ? 0 : 1
+  name                = azurerm_managed_redis.redis[0].name
+  resource_group_name = local.rg_name
+
+  depends_on = [azurerm_managed_redis.redis]
 }
 
 # Private DNS zone for Redis name resolution within VNet
@@ -808,7 +824,7 @@ resource "kubernetes_secret" "redis_secret" {
   data = {
     host     = azurerm_managed_redis.redis[0].hostname
     port     = tostring(azurerm_managed_redis.redis[0].default_database[0].port)
-    password = azurerm_managed_redis.redis[0].default_database[0].primary_access_key
+    password = data.azurerm_managed_redis.redis[0].default_database[0].primary_access_key
   }
 }
 
